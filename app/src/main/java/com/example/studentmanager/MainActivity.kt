@@ -7,14 +7,19 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
+import java.text.SimpleDateFormat
+import java.util.*
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -27,11 +32,38 @@ class MainActivity : ComponentActivity() {
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun UngDungQuanLySinhVien(viewModel: StudentViewModel = viewModel()) {
+    var tabDangChon by remember { mutableStateOf(0) }
+    val danhSachTab = listOf("Danh sách", "Thống kê", "Điểm", "Điểm danh", "Xuất/Nhập")
 
-    // Biến lưu trạng thái
+    Column(modifier = Modifier.fillMaxSize()) {
+        ScrollableTabRow(
+            selectedTabIndex = tabDangChon,
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            danhSachTab.forEachIndexed { index, title ->
+                Tab(
+                    selected = tabDangChon == index,
+                    onClick = { tabDangChon = index },
+                    text = { Text(title) }
+                )
+            }
+        }
+
+        when (tabDangChon) {
+            0 -> ManHinhDanhSach(viewModel)
+            1 -> ManHinhThongKe(viewModel)
+            2 -> ManHinhQuanLyDiem(viewModel)
+            3 -> ManHinhDiemDanh(viewModel)
+            4 -> ManHinhXuatNhap(viewModel)
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun ManHinhDanhSach(viewModel: StudentViewModel) {
     var tuKhoaTimKiem by remember { mutableStateOf("") }
     var hienThiMenuSapXep by remember { mutableStateOf(false) }
     var sinhVienDangChon by remember { mutableStateOf<Student?>(null) }
@@ -39,8 +71,7 @@ fun UngDungQuanLySinhVien(viewModel: StudentViewModel = viewModel()) {
     var hienThiDialogSua by remember { mutableStateOf(false) }
     var hienThiDialogChiTiet by remember { mutableStateOf(false) }
 
-    // Danh sách sau khi tìm kiếm
-    val danhSachHienThi = remember(tuKhoaTimKiem, viewModel.students) {
+    val danhSachHienThi = remember(tuKhoaTimKiem, viewModel.students, viewModel.lopDangChon) {
         viewModel.timKiem(tuKhoaTimKiem)
     }
 
@@ -49,12 +80,10 @@ fun UngDungQuanLySinhVien(viewModel: StudentViewModel = viewModel()) {
             TopAppBar(
                 title = { Text("Quản lý Sinh viên") },
                 actions = {
-                    // Nút sắp xếp
                     IconButton(onClick = { hienThiMenuSapXep = true }) {
                         Icon(Icons.Default.Sort, "Sắp xếp")
                     }
 
-                    // Menu sắp xếp
                     DropdownMenu(
                         expanded = hienThiMenuSapXep,
                         onDismissRequest = { hienThiMenuSapXep = false }
@@ -78,7 +107,6 @@ fun UngDungQuanLySinhVien(viewModel: StudentViewModel = viewModel()) {
             )
         },
         floatingActionButton = {
-            // Nút thêm sinh viên (nút tròn góc dưới phải)
             FloatingActionButton(onClick = { hienThiDialogThem = true }) {
                 Icon(Icons.Default.Add, "Thêm")
             }
@@ -89,13 +117,12 @@ fun UngDungQuanLySinhVien(viewModel: StudentViewModel = viewModel()) {
                 .fillMaxSize()
                 .padding(padding)
         ) {
-            // Thanh tìm kiếm
             OutlinedTextField(
                 value = tuKhoaTimKiem,
                 onValueChange = { tuKhoaTimKiem = it },
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(16.dp),
+                    .padding(horizontal = 16.dp, vertical = 8.dp),
                 placeholder = { Text("Tìm theo tên hoặc MSSV...") },
                 leadingIcon = { Icon(Icons.Default.Search, null) },
                 trailingIcon = {
@@ -107,7 +134,39 @@ fun UngDungQuanLySinhVien(viewModel: StudentViewModel = viewModel()) {
                 }
             )
 
-            // Danh sách sinh viên
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                FilterChip(
+                    selected = viewModel.lopDangChon == null,
+                    onClick = { viewModel.lopDangChon = null },
+                    label = { Text("Tất cả (${viewModel.tongSoSinhVien()})") }
+                )
+
+                viewModel.danhSachLop().forEach { lop ->
+                    val count = viewModel.students.count { it.lop == lop }
+                    FilterChip(
+                        selected = viewModel.lopDangChon == lop,
+                        onClick = { viewModel.lopDangChon = lop },
+                        label = { Text("$lop ($count)") }
+                    )
+                }
+            }
+
+            Spacer(modifier = Modifier.height(8.dp))
+
+            Text(
+                text = "Tổng số: ${danhSachHienThi.size} sinh viên",
+                modifier = Modifier.padding(horizontal = 16.dp),
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.Bold
+            )
+
+            Spacer(modifier = Modifier.height(8.dp))
+
             if (danhSachHienThi.isEmpty()) {
                 Box(
                     modifier = Modifier.fillMaxSize(),
@@ -135,7 +194,6 @@ fun UngDungQuanLySinhVien(viewModel: StudentViewModel = viewModel()) {
         }
     }
 
-    // Dialog thêm sinh viên
     if (hienThiDialogThem) {
         DialogNhapSinhVien(
             onDong = { hienThiDialogThem = false },
@@ -146,7 +204,6 @@ fun UngDungQuanLySinhVien(viewModel: StudentViewModel = viewModel()) {
         )
     }
 
-    // Dialog sửa sinh viên
     if (hienThiDialogSua && sinhVienDangChon != null) {
         DialogNhapSinhVien(
             sinhVien = sinhVienDangChon,
@@ -159,7 +216,6 @@ fun UngDungQuanLySinhVien(viewModel: StudentViewModel = viewModel()) {
         )
     }
 
-    // Dialog chi tiết
     if (hienThiDialogChiTiet && sinhVienDangChon != null) {
         DialogChiTiet(
             sinhVien = sinhVienDangChon!!,
@@ -176,7 +232,6 @@ fun UngDungQuanLySinhVien(viewModel: StudentViewModel = viewModel()) {
     }
 }
 
-// Thẻ hiển thị 1 sinh viên
 @Composable
 fun TheSinhVien(sinhVien: Student, onClick: () -> Unit) {
     Card(
@@ -195,11 +250,424 @@ fun TheSinhVien(sinhVien: Student, onClick: () -> Unit) {
                 Spacer(modifier = Modifier.width(16.dp))
                 Text(text = "GT: ${sinhVien.gioiTinh}")
             }
+            if (sinhVien.diemTrungBinh() > 0) {
+                Text(
+                    text = "ĐTB: ${String.format("%.2f", sinhVien.diemTrungBinh())}",
+                    color = MaterialTheme.colorScheme.primary,
+                    fontWeight = FontWeight.Bold
+                )
+            }
         }
     }
 }
 
-// Dialog nhập thông tin (dùng cho cả thêm và sửa)
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun ManHinhThongKe(viewModel: StudentViewModel) {
+    val thongKeLop = viewModel.thongKeLop()
+    val thongKeGioiTinh = viewModel.thongKeGioiTinh()
+
+    Scaffold(
+        topBar = {
+            TopAppBar(title = { Text("Thống kê") })
+        }
+    ) { padding ->
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(padding)
+                .verticalScroll(rememberScrollState())
+                .padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp)
+        ) {
+            Card(
+                modifier = Modifier.fillMaxWidth(),
+                colors = CardDefaults.cardColors(
+                    containerColor = MaterialTheme.colorScheme.primaryContainer
+                )
+            ) {
+                Column(modifier = Modifier.padding(16.dp)) {
+                    Text(
+                        "Tổng số sinh viên",
+                        style = MaterialTheme.typography.titleMedium
+                    )
+                    Text(
+                        "${viewModel.tongSoSinhVien()}",
+                        style = MaterialTheme.typography.displayMedium,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+            }
+
+            Text("Theo lớp", style = MaterialTheme.typography.titleLarge)
+            thongKeLop.forEach { (lop, soLuong) ->
+                Card(modifier = Modifier.fillMaxWidth()) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(16.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Column {
+                            Text(lop, style = MaterialTheme.typography.titleMedium)
+                            Text(
+                                "ĐTB: ${String.format("%.2f", viewModel.diemTrungBinhLop(lop))}",
+                                style = MaterialTheme.typography.bodyMedium
+                            )
+                        }
+                        Text(
+                            "$soLuong SV",
+                            style = MaterialTheme.typography.titleLarge,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+                }
+            }
+
+            Text("Theo giới tính", style = MaterialTheme.typography.titleLarge)
+            thongKeGioiTinh.forEach { (gioiTinh, soLuong) ->
+                Card(modifier = Modifier.fillMaxWidth()) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(16.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Text(gioiTinh, style = MaterialTheme.typography.titleMedium)
+                        Text(
+                            "$soLuong SV (${(soLuong * 100 / viewModel.tongSoSinhVien())}%)",
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun ManHinhQuanLyDiem(viewModel: StudentViewModel) {
+    var sinhVienDangChon by remember { mutableStateOf<Student?>(null) }
+
+    Scaffold(
+        topBar = {
+            TopAppBar(
+                title = { Text("Quản lý điểm") },
+                navigationIcon = {
+                    if (sinhVienDangChon != null) {
+                        IconButton(onClick = { sinhVienDangChon = null }) {
+                            Icon(Icons.Default.ArrowBack, "Quay lại")
+                        }
+                    }
+                }
+            )
+        }
+    ) { padding ->
+        if (sinhVienDangChon == null) {
+            LazyColumn(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(padding),
+                contentPadding = PaddingValues(16.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                items(viewModel.students, key = { it.id }) { sv ->
+                    Card(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable { sinhVienDangChon = sv }
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(16.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column {
+                                Text(sv.hoTen, style = MaterialTheme.typography.titleMedium)
+                                Text("${sv.mssv} - ${sv.lop}")
+                            }
+                            Column(horizontalAlignment = Alignment.End) {
+                                Text(
+                                    "ĐTB: ${String.format("%.2f", sv.diemTrungBinh())}",
+                                    fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.primary
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        } else {
+            ManHinhNhapDiem(
+                sinhVien = sinhVienDangChon!!,
+                viewModel = viewModel,
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(padding)
+            )
+        }
+    }
+}
+
+@Composable
+fun ManHinhNhapDiem(
+    sinhVien: Student,
+    viewModel: StudentViewModel,
+    modifier: Modifier = Modifier
+) {
+    Column(
+        modifier = modifier
+            .verticalScroll(rememberScrollState())
+            .padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(16.dp)
+    ) {
+        Card(
+            modifier = Modifier.fillMaxWidth(),
+            colors = CardDefaults.cardColors(
+                containerColor = MaterialTheme.colorScheme.secondaryContainer
+            )
+        ) {
+            Column(modifier = Modifier.padding(16.dp)) {
+                Text(sinhVien.hoTen, style = MaterialTheme.typography.titleLarge)
+                Text("${sinhVien.mssv} - ${sinhVien.lop}")
+                Spacer(modifier = Modifier.height(8.dp))
+                Text(
+                    "Điểm trung bình: ${String.format("%.2f", sinhVien.diemTrungBinh())}",
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.primary
+                )
+            }
+        }
+
+        Text("Nhập điểm", style = MaterialTheme.typography.titleLarge)
+
+        sinhVien.diem.keys.sorted().forEach { mon ->
+            var diemText by remember { mutableStateOf(sinhVien.diem[mon]?.toString() ?: "0") }
+
+            OutlinedTextField(
+                value = diemText,
+                onValueChange = { newValue ->
+                    diemText = newValue
+                    val diem = newValue.toFloatOrNull()
+                    if (diem != null && diem in 0f..10f) {
+                        viewModel.capNhatDiem(sinhVien.id, mon, diem)
+                    }
+                },
+                label = { Text(mon) },
+                modifier = Modifier.fillMaxWidth(),
+                suffix = { Text("/10") }
+            )
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun ManHinhDiemDanh(viewModel: StudentViewModel) {
+    var ngayDangChon by remember {
+        mutableStateOf(SimpleDateFormat("dd/MM/yyyy", Locale.getDefault()).format(Date()))
+    }
+    var hienThiChonNgay by remember { mutableStateOf(false) }
+
+    Scaffold(
+        topBar = {
+            TopAppBar(
+                title = { Text("Điểm danh") },
+                actions = {
+                    IconButton(onClick = { hienThiChonNgay = true }) {
+                        Icon(Icons.Default.CalendarToday, "Chọn ngày")
+                    }
+                }
+            )
+        }
+    ) { padding ->
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(padding)
+        ) {
+            Card(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(16.dp),
+                colors = CardDefaults.cardColors(
+                    containerColor = MaterialTheme.colorScheme.primaryContainer
+                )
+            ) {
+                Column(modifier = Modifier.padding(16.dp)) {
+                    Text("Ngày điểm danh:", style = MaterialTheme.typography.titleMedium)
+                    Text(
+                        ngayDangChon,
+                        style = MaterialTheme.typography.headlineMedium,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+            }
+
+            LazyColumn(
+                modifier = Modifier.fillMaxSize(),
+                contentPadding = PaddingValues(16.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                items(viewModel.students, key = { it.id }) { sv ->
+                    val coMat = sv.diemDanh[ngayDangChon] ?: false
+
+                    Card(
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(16.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(sv.hoTen, style = MaterialTheme.typography.titleMedium)
+                                Text("${sv.mssv} - ${sv.lop}")
+                                if (sv.diemDanh.isNotEmpty()) {
+                                    Text(
+                                        "Có mặt: ${sv.soBuoiCoMat()}/${sv.diemDanh.size} " +
+                                                "(${String.format("%.1f", sv.tyLeDiemDanh())}%)",
+                                        style = MaterialTheme.typography.bodySmall
+                                    )
+                                }
+                            }
+
+                            Switch(
+                                checked = coMat,
+                                onCheckedChange = { checked ->
+                                    viewModel.diemDanh(sv.id, ngayDangChon, checked)
+                                }
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    if (hienThiChonNgay) {
+        DialogChonNgay(
+            ngayHienTai = ngayDangChon,
+            onDong = { hienThiChonNgay = false },
+            onChon = { ngay ->
+                ngayDangChon = ngay
+                hienThiChonNgay = false
+            },
+            danhSachNgay = viewModel.danhSachNgayDiemDanh()
+        )
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun ManHinhXuatNhap(viewModel: StudentViewModel) {
+    var csvContent by remember { mutableStateOf("") }
+    var thongBao by remember { mutableStateOf("") }
+
+    Scaffold(
+        topBar = {
+            TopAppBar(title = { Text("Xuất/Nhập dữ liệu") })
+        }
+    ) { padding ->
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(padding)
+                .verticalScroll(rememberScrollState())
+                .padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp)
+        ) {
+            Text("Xuất dữ liệu", style = MaterialTheme.typography.titleLarge)
+            Button(
+                onClick = {
+                    csvContent = viewModel.xuatCSV()
+                    thongBao = "Đã xuất ${viewModel.tongSoSinhVien()} sinh viên"
+                },
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Icon(Icons.Default.Download, null)
+                Spacer(Modifier.width(8.dp))
+                Text("Xuất CSV")
+            }
+
+            if (csvContent.isNotEmpty()) {
+                OutlinedTextField(
+                    value = csvContent,
+                    onValueChange = {},
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(200.dp),
+                    readOnly = true,
+                    label = { Text("Nội dung CSV") }
+                )
+            }
+
+            HorizontalDivider()
+
+            Text("Nhập dữ liệu", style = MaterialTheme.typography.titleLarge)
+            OutlinedTextField(
+                value = csvContent,
+                onValueChange = { csvContent = it },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(200.dp),
+                label = { Text("Dán nội dung CSV vào đây") },
+                placeholder = { Text("MSSV,Họ tên,Lớp,Ngày sinh,Giới tính") }
+            )
+
+            Button(
+                onClick = {
+                    val result = viewModel.nhapCSV(csvContent)
+                    thongBao = result.fold(
+                        onSuccess = { count -> "Đã nhập thành công $count sinh viên" },
+                        onFailure = { e -> "Lỗi: ${e.message}" }
+                    )
+                },
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Icon(Icons.Default.Upload, null)
+                Spacer(Modifier.width(8.dp))
+                Text("Nhập CSV")
+            }
+
+            if (thongBao.isNotEmpty()) {
+                Card(
+                    modifier = Modifier.fillMaxWidth(),
+                    colors = CardDefaults.cardColors(
+                        containerColor = MaterialTheme.colorScheme.secondaryContainer
+                    )
+                ) {
+                    Text(
+                        thongBao,
+                        modifier = Modifier.padding(16.dp)
+                    )
+                }
+            }
+
+            Card(modifier = Modifier.fillMaxWidth()) {
+                Column(modifier = Modifier.padding(16.dp)) {
+                    Text(
+                        "Hướng dẫn:",
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold
+                    )
+                    Text("1. Nhấn 'Xuất CSV' để xem định dạng")
+                    Text("2. Copy nội dung, chỉnh sửa nếu cần")
+                    Text("3. Dán vào ô 'Nhập dữ liệu'")
+                    Text("4. Nhấn 'Nhập CSV' để thêm sinh viên")
+                }
+            }
+        }
+    }
+}
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun DialogNhapSinhVien(
@@ -218,7 +686,10 @@ fun DialogNhapSinhVien(
         onDismissRequest = onDong,
         title = { Text(if (sinhVien == null) "Thêm sinh viên" else "Sửa thông tin") },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Column(
+                modifier = Modifier.verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
                 OutlinedTextField(
                     value = hoTen,
                     onValueChange = { hoTen = it },
@@ -244,7 +715,6 @@ fun DialogNhapSinhVien(
                     modifier = Modifier.fillMaxWidth()
                 )
 
-                // Dropdown chọn giới tính
                 ExposedDropdownMenuBox(
                     expanded = moMenuGioiTinh,
                     onExpandedChange = { moMenuGioiTinh = it }
@@ -307,7 +777,6 @@ fun DialogNhapSinhVien(
     )
 }
 
-// Dialog hiển thị chi tiết
 @Composable
 fun DialogChiTiet(
     sinhVien: Student,
@@ -327,6 +796,17 @@ fun DialogChiTiet(
                 HangThongTin("Lớp:", sinhVien.lop)
                 HangThongTin("Ngày sinh:", sinhVien.ngaySinh)
                 HangThongTin("Giới tính:", sinhVien.gioiTinh)
+
+                if (sinhVien.diemTrungBinh() > 0) {
+                    HorizontalDivider()
+                    HangThongTin("Điểm TB:", String.format("%.2f", sinhVien.diemTrungBinh()))
+                }
+
+                if (sinhVien.diemDanh.isNotEmpty()) {
+                    HorizontalDivider()
+                    HangThongTin("Điểm danh:", "${sinhVien.soBuoiCoMat()}/${sinhVien.diemDanh.size}")
+                    HangThongTin("Tỷ lệ:", "${String.format("%.1f", sinhVien.tyLeDiemDanh())}%")
+                }
             }
         },
         confirmButton = {
@@ -355,7 +835,6 @@ fun DialogChiTiet(
         }
     )
 
-    // Dialog xác nhận xóa
     if (hienThiXacNhanXoa) {
         AlertDialog(
             onDismissRequest = { hienThiXacNhanXoa = false },
@@ -381,9 +860,62 @@ fun DialogChiTiet(
 }
 
 @Composable
+fun DialogChonNgay(
+    ngayHienTai: String,
+    onDong: () -> Unit,
+    onChon: (String) -> Unit,
+    danhSachNgay: List<String>
+) {
+    AlertDialog(
+        onDismissRequest = onDong,
+        title = { Text("Chọn ngày điểm danh") },
+        text = {
+            Column {
+                Button(
+                    onClick = {
+                        val today = SimpleDateFormat("dd/MM/yyyy", Locale.getDefault()).format(Date())
+                        onChon(today)
+                    },
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text("Hôm nay")
+                }
+
+                Spacer(Modifier.height(16.dp))
+
+                if (danhSachNgay.isNotEmpty()) {
+                    Text("Các ngày đã điểm danh:", style = MaterialTheme.typography.titleSmall)
+                    Spacer(Modifier.height(8.dp))
+
+                    Column(
+                        modifier = Modifier.verticalScroll(rememberScrollState()),
+                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        danhSachNgay.take(10).forEach { ngay ->
+                            TextButton(
+                                onClick = { onChon(ngay) },
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Text(ngay)
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = {},
+        dismissButton = {
+            TextButton(onClick = onDong) {
+                Text("Đóng")
+            }
+        }
+    )
+}
+
+@Composable
 fun HangThongTin(nhan: String, giaTri: String) {
     Row {
         Text(text = nhan, modifier = Modifier.width(100.dp))
-        Text(text = giaTri)
+        Text(text = giaTri, fontWeight = FontWeight.Medium)
     }
 }
